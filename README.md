@@ -410,7 +410,6 @@ Probaho Pay uses a strict **Red (`#FF0000`)**, **White (`#FFFFFF`)**, and **Blac
   3. If logged as `PARSE_FAILED`, compare the raw SMS text against your regex in **Dashboard → Backend Settings** and adjust the pattern.
 - **Customer gets "Amount mismatch":**
   Ensure the customer sent the exact payable amount (including any configured charge % if enabled), or adjust `Amount Tolerance` in **Dashboard → Backend Settings**.
-```
 
 <p align="center">
   <a href="#"><img src="https://i.postimg.cc/xdtvQwgv/footer.jpg"/></a>

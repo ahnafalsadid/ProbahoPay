@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+@theme {
+  /* Strictly enforced brand colors */
+  --color-probaho-red: #FF0000;
+  --color-probaho-black: #000000;
+  --color-probaho-ink: #0D0D0D;
+  --color-probaho-white: #FFFFFF;
+  --color-probaho-surface: #F5F5F5;
+  --color-probaho-border: #D4D4D4;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #FFFFFF;
+    color: #000000;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background-color: #FF0000;
+    color: #FFFFFF;
+  }
+}
+
+/* High-contrast utility classes (Zero pink, Zero dark red) */
+.btn-red {
+  @apply bg-[#FF0000] text-[#FFFFFF] font-semibold px-4 py-2.5 border-2 border-[#FF0000] transition-colors cursor-pointer;
+}
+.btn-red:hover {
+  @apply bg-[#000000] text-[#FFFFFF] border-[#000000];
+}
+
+.btn-black {
+  @apply bg-[#000000] text-[#FFFFFF] font-semibold px-4 py-2.5 border-2 border-[#000000] transition-colors cursor-pointer;
+}
+.btn-black:hover {
+  @apply bg-[#FF0000] text-[#FFFFFF] border-[#FF0000];
+}
+
+.btn-outline-red {
+  @apply bg-[#FFFFFF] text-[#FF0000] font-semibold px-4 py-2.5 border-2 border-[#FF0000] transition-colors cursor-pointer;
+}
+.btn-outline-red:hover {
+  @apply bg-[#FF0000] text-[#FFFFFF];
+}

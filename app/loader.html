@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Probaho Pay — Initializing Operator Node</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #FAFAFA;
+      --surface: #FFFFFF;
+      --border: #E4E4E7;
+      --border-strong: #D4D4D8;
+      --text-primary: #09090B;
+      --text-secondary: #52525B;
+      --text-muted: #A1A1AA;
+      --accent: #E11D48;
+      --accent-soft: rgba(225, 29, 72, 0.08);
+      --emerald: #059669;
+      --emerald-soft: rgba(5, 150, 105, 0.1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Architectural Background Grid */
+    .grid-bg {
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(228, 228, 231, 0.6) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(228, 228, 231, 0.6) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(ellipse 65% 60% at 50% 50%, #000 55%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 65% 60% at 50% 50%, #000 55%, transparent 100%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Top Telemetry Header */
+    .top-bar {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 32px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .brand-mark {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: 'Inter', sans-serif;
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--text-primary);
+      letter-spacing: -0.02em;
+    }
+
+    /* Custom Logo Slot */
+    .logo-slot {
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px dashed var(--border-strong);
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .node-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+
+    .pulse-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.5);
+      animation: pulse-ring 1.8s infinite cubic-bezier(0.24, 0, 0.38, 1);
+    }
+
+    @keyframes pulse-ring {
+      0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.5); }
+      70% { box-shadow: 0 0 0 7px rgba(225, 29, 72, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0); }
+    }
+
+    /* Main Stage */
+    .stage {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      max-width: 580px;
+      margin: 0 auto;
+      padding: 0 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Live SMS-to-Ledger Handshake Visualizer */
+    .handshake-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 12px 32px -8px rgba(9, 9, 11, 0.05);
+    }
+
+    .handshake-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+    }
+
+    .handshake-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .session-id {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-primary);
+      background: #F4F4F5;
+      padding: 3px 8px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+    }
+
+    /* 3-Node Architecture Pipeline */
+    .pipeline {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1fr;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 26px;
+    }
+
+    .node {
+      border: 1px solid var(--border);
+      background: #FAFAFA;
+      border-radius: 12px;
+      padding: 14px 12px;
+      text-align: center;
+      transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+      position: relative;
+    }
+
+    .node.active {
+      background: var(--surface);
+      border-color: var(--text-primary);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+      transform: translateY(-2px);
+    }
+
+    .node.verified {
+      border-color: rgba(5, 150, 105, 0.35);
+      background: rgba(5, 150, 105, 0.02);
+    }
+
+    .node-icon {
+      width: 32px;
+      height: 32px;
+      margin: 0 auto 8px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      transition: all 0.3s ease;
+    }
+
+    .node.active .node-icon {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .node.verified .node-icon {
+      border-color: var(--emerald);
+      color: var(--emerald);
+      background: var(--emerald-soft);
+    }
+
+    .node-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 2px;
+    }
+
+    .node-sub {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    /* Animated Signal Track Between Nodes */
+    .track {
+      width: 36px;
+      height: 2px;
+      background: var(--border);
+      position: relative;
+      overflow: hidden;
+      border-radius: 2px;
+    }
+
+    .track-pulse {
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      animation: signal-flow 1.4s infinite ease-in-out;
+    }
+
+    .track.done .track-pulse {
+      animation: none;
+      left: 0;
+      background: var(--emerald);
+    }
+
+    @keyframes signal-flow {
+      0% { left: -100%; }
+      100% { left: 100%; }
+    }
+
+    /* Live Diagnostic Stream (The unique touch) */
+    .diagnostic-feed {
+      background: #09090B;
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.5px;
+      line-height: 1.65;
+      color: #A1A1AA;
+      border: 1px solid #27272A;
+    }
+
+    .feed-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      opacity: 0.35;
+      transition: opacity 0.25s ease, color 0.25s ease;
+    }
+
+    .feed-row.current {
+      opacity: 1;
+      color: #FAFAFA;
+    }
+
+    .feed-row.done {
+      opacity: 0.85;
+      color: #D4D4D8;
+    }
+
+    .feed-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-tag {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .tag-wait {
+      color: #71717A;
+    }
+
+    .tag-run {
+      color: #FB7185;
+      background: rgba(225, 29, 72, 0.16);
+    }
+
+    .tag-ok {
+      color: #34D399;
+      background: rgba(16, 185, 129, 0.14);
+    }
+
+    /* Precision Progress Hairline */
+    .progress-wrap {
+      margin-top: 20px;
+    }
+
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+
+    .status-headline {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .percent-counter {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 4px;
+      background: #F4F4F5;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--text-primary);
+      border-radius: 99px;
+      transition: width 0.2s ease-out, background-color 0.3s ease;
+    }
+
+    .progress-fill.complete {
+      background: var(--emerald);
+    }
+
+    /* Bottom Footer Telemetry */
+    .bottom-bar {
+      position: relative;
+      z-index: 10;
+      padding: 20px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .replay-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+    }
+
+    .replay-btn.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .replay-btn:hover {
+      background: var(--surface);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    @media (max-width: 540px) {
+      .pipeline {
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+      .track {
+        width: 2px;
+        height: 18px;
+        margin: 0 auto;
+      }
+      .top-bar, .bottom-bar {
+        padding: 16px 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="grid-bg"></div>
+
+  <!-- Top Bar -->
+  <header class="top-bar">
+    <div class="brand-mark">
+      <!-- Replace with <img src="/logo.svg" alt="Probaho Pay" style="height: 28px;" /> -->
+      <div class="logo-slot">LOGO</div>
+      <span>Probaho Pay</span>
+    </div>
+
+    <div class="node-badge">
+      <span class="pulse-dot" id="pulseDot"></span>
+      <span id="connectionLabel">WS://SUPABASE-REALTIME</span>
+    </div>
+  </header>
+
+  <!-- Center Stage -->
+  <main class="stage">
+    <div class="handshake-card">
+      <div class="handshake-header">
+        <div class="handshake-title">
+          <span>Gateway Boot Sequence</span>
+        </div>
+        <span class="session-id" id="bootHash">BOOT #PRB-8841</span>
+      </div>
+
+      <!-- 3-Node Architecture Pipeline -->
+      <div class="pipeline">
+        <!-- Node 1: Android Carrier Bridge -->
+        <div class="node active" id="node1">
+          <div class="node-icon">
+            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 0 0 6 3.75v16.5a2.25 2.25 0 0 0 2.25 2.25h7.5A2.25 2.25 0 0 0 18 20.25V3.75a2.25 2.25 0 0 0-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3" />
+            </svg>
+          </div>
+          <div class="node-label">SMS Listener</div>
+          <div class="node-sub" id="node1Sub">bKash · Nagad</div>
+        </div>
+
+        <div class="track" id="track1"><div class="track-pulse"></div></div>
+
+        <!-- Node 2: Regex & Anti-Spoof Engine -->
+        <div class="node" id="node2">
+          <div class="node-icon">
+            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z" />
+            </svg>
+          </div>
+          <div class="node-label">Regex Guard</div>
+          <div class="node-sub" id="node2Sub">TrxID Lock</div>
+        </div>
+
+        <div class="track" id="track2"><div class="track-pulse"></div></div>
+
+        <!-- Node 3: Merchant Ledger -->
+        <div class="node" id="node3">
+          <div class="node-icon">
+            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 0v3.75m-16.5-3.75v3.75m16.5 0v3.75C20.25 16.153 16.556 18 12 18s-8.25-1.847-8.25-4.125v-3.75m16.5 0c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125" />
+            </svg>
+          </div>
+          <div class="node-label">Merchant Panel</div>
+          <div class="node-sub" id="node3Sub">HMAC Ready</div>
+        </div>
+      </div>
+
+      <!-- Live System Verification Feed -->
+      <div class="diagnostic-feed">
+        <div class="feed-row current" id="step0">
+          <div class="feed-left">
+            <span>01</span>
+            <span>Mounting Supabase Realtime channel</span>
+          </div>
+          <span class="status-tag tag-run" id="tag0">SYNCING</span>
+        </div>
+        <div class="feed-row" id="step1">
+          <div class="feed-left">
+            <span>02</span>
+            <span>Compiling bKash &amp; Nagad sender regex</span>
+          </div>
+          <span class="status-tag tag-wait" id="tag1">QUEUED</span>
+        </div>
+        <div class="feed-row" id="step2">
+          <div class="feed-left">
+            <span>03</span>
+            <span>Arming +16247 anti-spoof &amp; TrxID index</span>
+          </div>
+          <span class="status-tag tag-wait" id="tag2">QUEUED</span>
+        </div>
+        <div class="feed-row" id="step3">
+          <div class="feed-left">
+            <span>04</span>
+            <span>Hydrating operator session state</span>
+          </div>
+          <span class="status-tag tag-wait" id="tag3">QUEUED</span>
+        </div>
+      </div>
+
+      <!-- Progress Bar -->
+      <div class="progress-wrap">
+        <div class="progress-meta">
+          <span class="status-headline" id="statusHeadline">Establishing encrypted socket...</span>
+          <span class="percent-counter" id="percentCounter">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Bottom Bar -->
+  <footer class="bottom-bar">
+    <span>SELF-HOSTED BDT GATEWAY • ZERO CUSTODY</span>
+    <button class="replay-btn" id="replayBtn" onclick="runBootSequence()">↻ Replay Boot</button>
+  </footer>
+
+  <script>
+    const stages = [
+      {
+        pct: 28,
+        headline: 'Establishing encrypted socket...',
+        nodeActive: 1,
+        completePrevNode: null,
+        trackDone: null
+      },
+      {
+        pct: 58,
+        headline: 'Loading carrier SMS regex rules...',
+        nodeActive: 2,
+        completePrevNode: 1,
+        trackDone: 1
+      },
+      {
+        pct: 86,
+        headline: 'Verifying TrxID uniqueness constraints...',
+        nodeActive: 3,
+        completePrevNode: 2,
+        trackDone: 2
+      },
+      {
+        pct: 100,
+        headline: 'Operator environment ready.',
+        nodeActive: null,
+        completePrevNode: 3,
+        trackDone: null
+      }
+    ];
+
+    let timers = [];
+
+    function clearTimers() {
+      timers.forEach(t => clearTimeout(t));
+      timers = [];
+    }
+
+    function animateCounter(from, to, duration) {
+      const counterEl = document.getElementById('percentCounter');
+      const fillEl = document.getElementById('progressFill');
+      const start = performance.now();
+
+      function frame(now) {
+        const elapsed = now - start;
+        const progress = Math.min(elapsed / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const current = Math.round(from + (to - from) * eased);
+        counterEl.textContent = current + '%';
+        fillEl.style.width = current + '%';
+        if (progress < 1) {
+          requestAnimationFrame(frame);
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+
+    function runBootSequence() {
+      clearTimers();
+
+      // Reset UI
+      const replayBtn = document.getElementById('replayBtn');
+      const fillEl = document.getElementById('progressFill');
+      const pulseDot = document.getElementById('pulseDot');
+      const connLabel = document.getElementById('connectionLabel');
+
+      replayBtn.classList.remove('visible');
+      fillEl.classList.remove('complete');
+      fillEl.style.width = '0%';
+      document.getElementById('percentCounter').textContent = '0%';
+      pulseDot.style.background = '#E11D48';
+      connLabel.textContent = 'WS://SUPABASE-REALTIME';
+
+      // Randomize boot hash for realism
+      const randHex = Math.floor(1000 + Math.random() * 9000);
+      document.getElementById('bootHash').textContent = `BOOT #PRB-${randHex}`;
+
+      [1, 2, 3].forEach(n => {
+        const el = document.getElementById(`node${n}`);
+        el.classList.remove('active', 'verified');
+      });
+      [1, 2].forEach(t => {
+        document.getElementById(`track${t}`).classList.remove('done');
+      });
+      [0, 1, 2, 3].forEach(s => {
+        const row = document.getElementById(`step${s}`);
+        const tag = document.getElementById(`tag${s}`);
+        row.classList.remove('current', 'done');
+        tag.className = 'status-tag tag-wait';
+        tag.textContent = 'QUEUED';
+      });
+
+      let prevPct = 0;
+
+      stages.forEach((stage, idx) => {
+        const delay = idx * 750;
+        const timer = setTimeout(() => {
+          animateCounter(prevPct, stage.pct, 650);
+          prevPct = stage.pct;
+
+          document.getElementById('statusHeadline').textContent = stage.headline;
+
+          if (stage.completePrevNode) {
+            const prevNode = document.getElementById(`node${stage.completePrevNode}`);
+            prevNode.classList.remove('active');
+            prevNode.classList.add('verified');
+          }
+
+          if (stage.trackDone) {
+            document.getElementById(`track${stage.trackDone}`).classList.add('done');
+          }
+
+          if (stage.nodeActive) {
+            document.getElementById(`node${stage.nodeActive}`).classList.add('active');
+          }
+
+          if (idx > 0) {
+            const prevRow = document.getElementById(`step${idx - 1}`);
+            const prevTag = document.getElementById(`tag${idx - 1}`);
+            prevRow.classList.remove('current');
+            prevRow.classList.add('done');
+            prevTag.className = 'status-tag tag-ok';
+            prevTag.textContent = 'OK';
+          }
+
+          const currRow = document.getElementById(`step${idx}`);
+          const currTag = document.getElementById(`tag${idx}`);
+          currRow.classList.add('current');
+          currTag.className = 'status-tag tag-run';
+          currTag.textContent = idx === 3 ? 'READY' : 'ACTIVE';
+
+          // Final state
+          if (idx === stages.length - 1) {
+            setTimeout(() => {
+              currRow.classList.remove('current');
+              currRow.classList.add('done');
+              currTag.className = 'status-tag tag-ok';
+              currTag.textContent = 'OK';
+              fillEl.classList.add('complete');
+              pulseDot.style.background = '#059669';
+              connLabel.textContent = 'CONNECTED • 14ms';
+              replayBtn.classList.add('visible');
+            }, 450);
+          }
+        }, delay);
+
+        timers.push(timer);
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', runBootSequence);
+  </script>
+</body>
+</html>

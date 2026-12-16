@@ -12,6 +12,7 @@
     <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge">
 </p>
 <br>
+
 **Probaho Pay (v1.0.1)** is a self-hosted, customizable Bangladesh mobile financial services (MFS) & bank transfer payment gateway built with **Nuxt 4**, **Tailwind CSS v4**, and **Supabase**.
 
 Out of the box, it ships with **bKash, Nagad, Rocket, mCash, and CellFin**—and lets operators add **unlimited custom gateways** with their own logos, fees, instructions, SMS senders, and regex compiler rules directly from the Merchant Panel.

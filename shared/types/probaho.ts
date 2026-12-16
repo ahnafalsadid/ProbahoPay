@@ -1,10 +1,29 @@
-export type ProviderType = 'bkash' | 'nagad'
+export type ProviderType = string
 export type SessionStatus = 'PENDING' | 'COMPLETED' | 'EXPIRED' | 'MISMATCH' | 'CANCELLED'
 
 export interface RegexPatternRule {
   name: string
   type: 'send_money' | 'payment' | 'cash_in'
   pattern: string
+}
+
+export interface PaymentGateway {
+  id: string
+  merchant_id: string
+  slug: string
+  name: string
+  icon_key: string | null
+  icon_url: string | null
+  is_enabled: boolean
+  sort_order: number
+  fee_percent: number
+  trx_label: string
+  instruction_en: string
+  instruction_bn: string
+  allowed_senders: string[]
+  regex_patterns: RegexPatternRule[]
+  created_at: string
+  updated_at: string
 }
 
 export interface GatewaySettings {
@@ -21,6 +40,9 @@ export interface GatewaySettings {
   allow_manual_trx_id: boolean
   enable_bkash: boolean
   enable_nagad: boolean
+  bkash_fee_percent: number
+  nagad_fee_percent: number
+  pass_fee_to_customer: boolean
   bkash_instruction_en: string
   bkash_instruction_bn: string
   nagad_instruction_en: string
@@ -37,15 +59,12 @@ export interface GatewaySettings {
   default_webhook_secret: string
   webhook_enabled: boolean
   webhook_timeout_ms: number
-  bkash_fee_percent: number
-  nagad_fee_percent: number
-  pass_fee_to_customer: boolean
 }
 
 export interface Wallet {
   id: string
   merchant_id: string
-  provider: ProviderType
+  provider: string
   account_type: 'personal' | 'agent' | 'merchant'
   label: string
   phone_number: string
@@ -62,9 +81,11 @@ export interface PaymentSession {
   wallet_id: string | null
   order_id: string
   reference_code: string
+  base_amount: number | null
+  fee_amount: number
   amount: number
   currency: string
-  provider: ProviderType | null
+  provider: string | null
   status: SessionStatus
   customer_name: string | null
   customer_phone: string | null
@@ -74,9 +95,8 @@ export interface PaymentSession {
   success_url: string | null
   cancel_url: string | null
   callback_url: string | null
+  metadata?: Record<string, unknown>
   expires_at: string
   paid_at: string | null
   created_at: string
-  base_amount: number | null
-  fee_amount: number
 }

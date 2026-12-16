@@ -1,14 +1,25 @@
 <script setup lang="ts">
-import type { GatewaySettings, Wallet } from '#shared/types/probaho'
+import type { GatewaySettings, PaymentGateway, Wallet } from '#shared/types/probaho'
 
 definePageMeta({ layout: 'dashboard' })
 
 const config = useRuntimeConfig()
+const { data: gateways } = await useFetch<PaymentGateway[]>('/api/v1/gateways')
 const { data: wallets, refresh } = await useFetch<Wallet[]>('/api/v1/wallets')
 const { data: settings } = await useFetch<GatewaySettings>('/api/v1/settings')
 
+const allSendersList = computed(() => {
+  const set = new Set<string>()
+  for (const g of gateways.value || []) {
+    if (g.is_enabled) {
+      for (const s of g.allowed_senders || []) set.add(s)
+    }
+  }
+  return Array.from(set).join(', ')
+})
+
 const form = reactive({
-  provider: 'bkash' as 'bkash' | 'nagad',
+  provider: 'bkash' as string,
   account_type: 'personal' as 'personal' | 'agent' | 'merchant',
   label: '',
   phone_number: '',
@@ -79,7 +90,7 @@ async function copyText(key: string, val: string) {
         @submit.prevent="addWallet"
       >
         <div>
-          <h1 class="font-semibold text-xl tracking-[-0.02em] text-zinc-950">Add bKash / Nagad Wallet</h1>
+          <h1 class="font-semibold text-xl tracking-[-0.02em] text-zinc-950">Add Gateway Wallet</h1>
           <p class="text-xs text-zinc-500 mt-1">Configure a receiving wallet and generate its SMS webhook endpoint.</p>
         </div>
 
@@ -97,8 +108,9 @@ async function copyText(key: string, val: string) {
               v-model="form.provider"
               class="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm font-medium text-zinc-950 focus:border-zinc-950 focus:outline-none"
             >
-              <option value="bkash">bKash</option>
-              <option value="nagad">Nagad</option>
+              <option v-for="gw in gateways || []" :key="gw.id" :value="gw.slug">
+                {{ gw.name }} ({{ gw.slug }})
+              </option>
             </select>
           </div>
           <div class="space-y-1.5">
@@ -182,10 +194,10 @@ async function copyText(key: string, val: string) {
 
         <ol class="space-y-3 text-xs sm:text-sm text-zinc-300 leading-relaxed">
           <li>
-            <strong class="text-white">1. Install an SMS Automation App:</strong> Install <strong class="text-white">MacroDroid</strong> (recommended) or <strong class="text-white">SMS Forwarder</strong> from Google Play Store on the phone holding your bKash/Nagad SIM.
+            <strong class="text-white">1. Install an SMS Automation App:</strong> Install <strong class="text-white">MacroDroid</strong> (recommended) or <strong class="text-white">SMS Forwarder</strong> from Google Play Store on the phone holding your wallet SIM.
           </li>
           <li>
-            <strong class="text-white">2. Set Trigger:</strong> Trigger → <em class="text-zinc-200">SMS Received</em> → From: <code class="text-rose-400 font-mono">bKash, 16247, NAGAD, 16167</code>.
+            <strong class="text-white">2. Set Trigger:</strong> Trigger → <em class="text-zinc-200">SMS Received</em> → From: <code class="text-rose-400 font-mono">{{ allSendersList || 'bKash, 16247, NAGAD, 16167' }}</code>.
           </li>
           <li>
             <strong class="text-white">3. Set Action (HTTP POST Request):</strong>
@@ -284,7 +296,7 @@ async function copyText(key: string, val: string) {
           </div>
         </div>
         <div v-if="(wallets || []).length === 0" class="p-8 text-center text-sm text-zinc-500">
-          No wallets configured yet. Add a bKash or Nagad wallet above to get started.
+          No wallets configured yet. Add a wallet above to get started.
         </div>
       </div>
     </div>

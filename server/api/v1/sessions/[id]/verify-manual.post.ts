@@ -4,8 +4,8 @@ import { dispatchMerchantWebhook } from '~~/server/utils/webhook'
 import type { GatewaySettings, PaymentSession } from '~~/shared/types/probaho'
 
 const schema = z.object({
-  trx_id: z.string().trim().min(4).max(30),
-  provider: z.enum(['bkash', 'nagad']),
+  trx_id: z.string().trim().min(4, 'Enter a valid Transaction ID').max(40),
+  provider: z.string().trim().min(2).max(40).transform(v => v.toLowerCase()),
 })
 
 export default defineEventHandler(async (event) => {

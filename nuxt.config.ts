@@ -20,11 +20,12 @@ export default defineNuxtConfig({
   },
 
   supabase: {
+    secretKey: process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_KEY,
     redirectOptions: {
       login: '/login',
       callback: '/confirm',
       include: ['/dashboard(.*)'],
-      exclude: ['/', '/login', '/pay/(.*)'],
+      exclude: ['/', '/login', '/pay/(.*)', '/gateways/(.*)'],
       saveRedirectToCookie: true,
     },
   },

@@ -1,11 +1,11 @@
 <?php
 /**
  * Plugin Name:       Probaho Pay for WooCommerce
- * Plugin URI:        https://probahopay.com
+ * Plugin URI:        https://github.com/ahnafalsadid/ProbahoPay
  * Description:       Accept automated bKash & Nagad payments via your self-hosted Probaho Pay gateway.
  * Version:           1.0.0
  * Author:            Probaho Pay
- * License:           GPL-2.0+
+ * License:           MIT
  * Requires Plugins:  woocommerce
  * WC requires at least: 7.0
  * WC tested up to:   9.6
@@ -106,13 +106,11 @@ add_action('plugins_loaded', function () {
                     ),
                 ),
                 'provider' => array(
-                    'title'   => 'Allowed Payment Method',
-                    'type'    => 'select',
-                    'default' => '',
-                    'options' => array(
-                        ''      => 'Customer Chooses (bKash or Nagad)',
-                        'bkash' => 'bKash Only',
-                        'nagad' => 'Nagad Only',
+                    'title'       => 'Lock Gateway Slug (Optional)',
+                    'type'        => 'text',
+                    'default'     => '',
+                    'description' => 'Leave blank to show all enabled gateways on /gateways/[id], or enter a slug (e.g. bkash, nagad, rocket, mcash, cellfin) to jump straight to /pay/[id].',
+                    'desc_tip'    => true,
                     ),
                 ),
             );

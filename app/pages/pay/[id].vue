@@ -1,6 +1,18 @@
 <script setup lang="ts">
 import QRCode from 'qrcode'
-import type { ProviderType, SessionStatus } from '#shared/types/probaho'
+import type { SessionStatus } from '#shared/types/probaho'
+
+interface GatewayOption {
+  id: string
+  slug: string
+  name: string
+  icon_key: string | null
+  icon_url: string | null
+  fee_percent: number
+  trx_label: string
+  instruction_en: string
+  instruction_bn: string
+}
 
 interface PublicCheckoutResponse {
   session: {
@@ -11,7 +23,8 @@ interface PublicCheckoutResponse {
     fee_amount: number
     amount: number
     currency: string
-    provider: ProviderType | null
+    provider: string | null
+    locked_provider: boolean
     status: SessionStatus
     matched_trx_id: string | null
     success_url: string | null
@@ -21,23 +34,16 @@ interface PublicCheckoutResponse {
   }
   settings: {
     brand_name: string
-    brand_tagline: string
     logo_url: string | null
     support_phone: string | null
-    support_whatsapp: string | null
     maintenance_mode: boolean
     maintenance_message: string
     redirect_delay_seconds: number
-    enable_bkash: boolean
-    enable_nagad: boolean
-    bkash_instruction_en: string
-    bkash_instruction_bn: string
-    nagad_instruction_en: string
-    nagad_instruction_bn: string
   } | null
+  gateways: GatewayOption[]
   wallets: Array<{
     id: string
-    provider: ProviderType
+    provider: string
     account_type: 'personal' | 'agent' | 'merchant'
     label: string
     phone_number: string
@@ -49,12 +55,12 @@ const DEFAULT_LOGO_URL = 'https://i.postimg.cc/nLzm883Y/probahopay-1c.png'
 
 const route = useRoute()
 const sessionId = computed(() => String(route.params.id))
+const { resolveGatewayIcon } = useGatewayIcons()
 
 const { data, pending, error, refresh } = await useFetch<PublicCheckoutResponse>(
   () => `/api/v1/sessions/${sessionId.value}`,
 )
 
-const selectedProvider = ref<ProviderType>('bkash')
 const lang = ref<'en' | 'bn'>('en')
 const showQr = ref(false)
 const qrDataUrl = ref('')
@@ -62,37 +68,39 @@ const copiedKey = ref<string | null>(null)
 const nowTick = ref(Date.now())
 const redirectCountdown = ref<number | null>(null)
 
-// TrxID verification state
 const trxId = ref('')
 const verifying = ref(false)
 const verifyError = ref('')
 
-watchEffect(() => {
-  if (!data.value) return
-  const { session, settings } = data.value
-  if (session.provider) {
-    selectedProvider.value = session.provider
-  }
-  else if (settings && !settings.enable_bkash && settings.enable_nagad) {
-    selectedProvider.value = 'nagad'
-  }
+const activeGateway = computed(() => {
+  if (!data.value?.session.provider) return null
+  return data.value.gateways.find(g => g.slug === data.value!.session.provider) || null
 })
 
 const activeWallet = computed(() => {
-  if (!data.value) return null
-  return data.value.wallets.find(w => w.provider === selectedProvider.value) || null
+  if (!data.value?.session.provider) return null
+  return data.value.wallets.find(w => w.provider === data.value!.session.provider) || null
+})
+
+// If pending and no gateway selected yet, send user to /gateways/[id]
+watchEffect(() => {
+  if (!data.value) return
+  const s = data.value.session
+  if (s.status === 'PENDING' && (!s.provider || !activeGateway.value)) {
+    navigateTo(`/gateways/${s.id}`, { replace: true })
+  }
 })
 
 watch(
-  [activeWallet, () => data.value?.session],
-  async ([wallet, session]) => {
-    if (!wallet || !session) {
+  [activeWallet, activeGateway, () => data.value?.session],
+  async ([wallet, gw, session]) => {
+    if (!wallet || !gw || !session) {
       qrDataUrl.value = ''
       return
     }
     const payload =
       wallet.qr_payload?.trim()
-      || `${selectedProvider.value.toUpperCase()} | ${wallet.phone_number} | Amount: ${session.amount} BDT`
+      || `${gw.name.toUpperCase()} | ${wallet.phone_number} | Amount: ${session.amount} BDT`
 
     qrDataUrl.value = await QRCode.toDataURL(payload, {
       width: 220,
@@ -164,7 +172,7 @@ async function copyText(key: string, value: string) {
 }
 
 async function verifyTransaction() {
-  if (!trxId.value.trim()) return
+  if (!trxId.value.trim() || !activeGateway.value) return
   verifying.value = true
   verifyError.value = ''
 
@@ -173,7 +181,7 @@ async function verifyTransaction() {
       method: 'POST',
       body: {
         trx_id: trxId.value.trim(),
-        provider: selectedProvider.value,
+        provider: activeGateway.value.slug,
       },
     })
     await refresh()
@@ -197,7 +205,7 @@ async function verifyTransaction() {
       class="fixed inset-0 bg-[linear-gradient(to_right,#e4e4e7_1px,transparent_1px),linear-gradient(to_bottom,#e4e4e7_1px,transparent_1px)] bg-[size:4rem_4rem] opacity-40 [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_65%,transparent_100%)] pointer-events-none"
     />
 
-    <!-- Loading State -->
+    <!-- Loading -->
     <div
       v-if="pending"
       class="relative z-10 w-full max-w-[440px] rounded-2xl border border-zinc-200/90 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)] p-10 text-center space-y-3"
@@ -206,7 +214,7 @@ async function verifyTransaction() {
       <p class="text-xs font-mono uppercase tracking-wider text-zinc-500">Loading Checkout...</p>
     </div>
 
-    <!-- Error / Suspended / Not Found -->
+    <!-- Error / Suspended -->
     <div
       v-else-if="error || !data"
       class="relative z-10 w-full max-w-[440px] rounded-2xl border border-zinc-200/90 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)] p-8 text-center space-y-4"
@@ -265,10 +273,6 @@ async function verifyTransaction() {
           v-if="data.session.status === 'PENDING'"
           class="flex items-center gap-1.5 bg-rose-500/15 text-rose-300 border border-rose-500/30 px-3 py-1.5 rounded-full font-mono text-xs font-medium shrink-0 tabular-nums"
         >
-          <svg class="w-3.5 h-3.5 text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="9" />
-            <path stroke-linecap="round" d="M12 7v5l3 2" />
-          </svg>
           <span>{{ formattedCountdown }}</span>
         </div>
         <span
@@ -279,7 +283,7 @@ async function verifyTransaction() {
         </span>
       </div>
 
-      <!-- Amount Summary Strip -->
+      <!-- Amount Strip -->
       <div class="px-6 py-5 border-b border-zinc-200/80 flex items-center justify-between gap-4 bg-white">
         <div>
           <p class="text-xs font-medium text-zinc-500">Total Payable Amount</p>
@@ -317,13 +321,20 @@ async function verifyTransaction() {
         </div>
 
         <div class="bg-zinc-50 rounded-xl p-4 space-y-2.5 text-xs border border-zinc-200/80">
+          <div class="flex justify-between items-center">
+            <span class="text-zinc-500">Gateway</span>
+            <span class="flex items-center gap-2 font-medium text-zinc-900">
+              <img
+                v-if="activeGateway && resolveGatewayIcon(activeGateway.icon_key, activeGateway.icon_url)"
+                :src="resolveGatewayIcon(activeGateway.icon_key, activeGateway.icon_url)!"
+                class="h-4 object-contain"
+              >
+              {{ activeGateway?.name || data.session.provider?.toUpperCase() }}
+            </span>
+          </div>
           <div class="flex justify-between">
             <span class="text-zinc-500">Order ID</span>
             <span class="font-mono font-medium text-zinc-900">{{ data.session.order_id }}</span>
-          </div>
-          <div class="flex justify-between">
-            <span class="text-zinc-500">Method</span>
-            <span class="font-medium uppercase text-zinc-900">{{ data.session.provider || selectedProvider }}</span>
           </div>
           <div class="flex justify-between">
             <span class="text-zinc-500">Transaction ID</span>
@@ -355,9 +366,7 @@ async function verifyTransaction() {
         </div>
         <div class="space-y-1">
           <h2 class="text-lg font-semibold tracking-tight text-zinc-950">Payment Window {{ data.session.status }}</h2>
-          <p class="text-xs text-zinc-500 leading-relaxed">
-            This checkout session is no longer active. Please return to the merchant to start a new payment.
-          </p>
+          <p class="text-xs text-zinc-500">This checkout session is no longer active.</p>
         </div>
         <a
           v-if="data.session.cancel_url"
@@ -368,189 +377,155 @@ async function verifyTransaction() {
         </a>
       </div>
 
-      <!-- STATE: ACTIVE PENDING CHECKOUT -->
-      <div v-else class="p-6 space-y-5">
-        <!-- Segmented Provider Switcher -->
-        <div v-if="!data.session.provider" class="space-y-2">
-          <span class="text-xs font-medium text-zinc-600">Select Payment Method</span>
-          <div class="grid grid-cols-2 gap-1.5 p-1 bg-zinc-100 rounded-xl border border-zinc-200/80">
-            <button
-              v-if="data.settings?.enable_bkash !== false"
-              type="button"
-              class="py-2 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer"
-              :class="
-                selectedProvider === 'bkash'
-                  ? 'bg-rose-600 text-white shadow-2xs'
-                  : 'text-zinc-600 hover:bg-white hover:text-zinc-950'
-              "
-              @click="selectedProvider = 'bkash'; verifyError = ''"
+      <!-- STATE: ACTIVE CHECKOUT FOR CHOSEN GATEWAY -->
+      <div v-else-if="activeGateway && activeWallet" class="p-6 space-y-5">
+        <!-- Chosen Gateway Logo Bar -->
+        <div class="flex items-center justify-between rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-4 py-3">
+          <div class="flex items-center gap-3">
+            <img
+              v-if="resolveGatewayIcon(activeGateway.icon_key, activeGateway.icon_url)"
+              :src="resolveGatewayIcon(activeGateway.icon_key, activeGateway.icon_url)!"
+              :alt="activeGateway.name"
+              class="h-8 max-w-[90px] object-contain"
             >
-              bKash
-            </button>
-            <button
-              v-if="data.settings?.enable_nagad !== false"
-              type="button"
-              class="py-2 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer"
-              :class="
-                selectedProvider === 'nagad'
-                  ? 'bg-rose-600 text-white shadow-2xs'
-                  : 'text-zinc-600 hover:bg-white hover:text-zinc-950'
-              "
-              @click="selectedProvider = 'nagad'; verifyError = ''"
-            >
-              Nagad
-            </button>
-          </div>
-        </div>
-
-        <!-- No Wallet Configured -->
-        <div
-          v-if="!activeWallet"
-          class="rounded-xl border border-rose-200 bg-rose-50/80 p-4 text-center text-xs font-medium text-rose-700"
-        >
-          No active {{ selectedProvider.toUpperCase() }} wallet configured yet.
-        </div>
-
-        <template v-else>
-          <!-- Step 1: Wallet Number & QR -->
-          <div class="rounded-xl border border-zinc-200/90 bg-zinc-50/80 p-4 space-y-3">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <span class="w-5 h-5 rounded-full bg-zinc-950 text-white text-[11px] font-mono font-medium flex items-center justify-center">
-                  1
-                </span>
-                <span class="text-xs font-semibold text-zinc-900">
-                  Send to {{ selectedProvider }} ({{ activeWallet.account_type }})
-                </span>
-              </div>
-
-              <button
-                type="button"
-                class="text-xs font-medium text-rose-600 hover:text-rose-700 transition-colors cursor-pointer"
-                @click="showQr = !showQr"
-              >
-                {{ showQr ? 'Hide QR' : 'Show QR' }}
-              </button>
-            </div>
-
-            <!-- Copyable Number Box -->
-            <div class="flex items-center justify-between gap-2 bg-white border border-zinc-200 rounded-xl px-3.5 py-2.5">
-              <span class="font-mono font-semibold text-base sm:text-lg tracking-wider text-zinc-950">
-                {{ activeWallet.phone_number }}
-              </span>
-              <button
-                type="button"
-                class="px-3 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-medium transition-colors cursor-pointer"
-                @click="copyText('phone', activeWallet.phone_number)"
-              >
-                {{ copiedKey === 'phone' ? 'Copied ✓' : 'Copy' }}
-              </button>
-            </div>
-
-            <!-- Expandable QR Code -->
-            <div v-if="showQr && qrDataUrl" class="bg-white border border-zinc-200/80 rounded-xl p-4 flex flex-col items-center gap-2">
-              <img :src="qrDataUrl" alt="Payment QR" class="w-40 h-40 object-contain">
-              <span class="text-[11px] font-mono text-zinc-500">
-                Scan with {{ selectedProvider.toUpperCase() }} App
-              </span>
-            </div>
-
-            <!-- Compact EN / BN Instruction Switcher -->
-            <div class="pt-1 space-y-1.5">
-              <div class="flex items-center justify-between">
-                <span class="text-[11px] font-medium text-zinc-500">Instructions</span>
-                <div class="flex border border-zinc-200 rounded-lg overflow-hidden bg-white p-0.5 text-[10px] font-mono font-medium">
-                  <button
-                    type="button"
-                    class="px-2 py-0.5 rounded-md cursor-pointer transition-colors"
-                    :class="lang === 'en' ? 'bg-zinc-950 text-white' : 'text-zinc-600 hover:text-zinc-950'"
-                    @click="lang = 'en'"
-                  >
-                    EN
-                  </button>
-                  <button
-                    type="button"
-                    class="px-2 py-0.5 rounded-md cursor-pointer transition-colors"
-                    :class="lang === 'bn' ? 'bg-zinc-950 text-white' : 'text-zinc-600 hover:text-zinc-950'"
-                    @click="lang = 'bn'"
-                  >
-                    বাংলা
-                  </button>
-                </div>
-              </div>
-              <p class="text-xs text-zinc-600 leading-relaxed">
-                <template v-if="lang === 'en'">
-                  {{
-                    selectedProvider === 'bkash'
-                      ? data.settings?.bkash_instruction_en
-                      : data.settings?.nagad_instruction_en
-                  }}
-                </template>
-                <template v-else>
-                  {{
-                    selectedProvider === 'bkash'
-                      ? data.settings?.bkash_instruction_bn
-                      : data.settings?.nagad_instruction_bn
-                  }}
-                </template>
-              </p>
-            </div>
-          </div>
-
-          <!-- Step 2: Submit Transaction ID (Primary Confirmation) -->
-          <form class="space-y-3" @submit.prevent="verifyTransaction">
-            <div class="flex items-center gap-2">
-              <span class="w-5 h-5 rounded-full bg-rose-600 text-white text-[11px] font-mono font-medium flex items-center justify-center">
-                2
-              </span>
-              <label for="trxInput" class="text-xs font-semibold text-zinc-900">
-                Enter {{ selectedProvider === 'bkash' ? 'bKash TrxID' : 'Nagad TxnID' }} to Confirm
-              </label>
-            </div>
-
-            <input
-              id="trxInput"
-              v-model="trxId"
-              type="text"
-              required
-              autocomplete="off"
-              placeholder="e.g. DDJ2C1PAD6"
-              class="w-full rounded-xl border border-zinc-200 bg-white px-4 py-3 font-mono text-sm font-semibold uppercase tracking-widest text-zinc-950 placeholder:font-normal placeholder:tracking-normal placeholder:text-zinc-400 transition-colors focus:border-zinc-950 focus:outline-none focus:ring-2 focus:ring-zinc-950/10"
-            >
-
             <div
-              v-if="verifyError"
-              class="rounded-xl border border-rose-200 bg-rose-50/80 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+              v-else
+              class="w-8 h-8 rounded-lg bg-zinc-950 text-white font-mono font-semibold text-xs flex items-center justify-center"
             >
-              {{ verifyError }}
+              {{ activeGateway.name.slice(0, 2).toUpperCase() }}
+            </div>
+            <div>
+              <div class="text-sm font-semibold text-zinc-950">{{ activeGateway.name }}</div>
+              <div class="text-[11px] font-mono text-zinc-500 uppercase">{{ activeWallet.account_type }}</div>
+            </div>
+          </div>
+
+          <NuxtLink
+            v-if="!data.session.locked_provider"
+            :to="`/gateways/${data.session.id}`"
+            class="text-xs font-medium text-rose-600 hover:text-rose-700 transition-colors"
+          >
+            Change Method
+          </NuxtLink>
+        </div>
+
+        <!-- Step 1: Wallet Number & QR -->
+        <div class="rounded-xl border border-zinc-200/90 bg-zinc-50/80 p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-5 h-5 rounded-full bg-zinc-950 text-white text-[11px] font-mono font-medium flex items-center justify-center">
+                1
+              </span>
+              <span class="text-xs font-semibold text-zinc-900">
+                Pay to {{ activeGateway.name }} Number
+              </span>
             </div>
 
             <button
-              type="submit"
-              :disabled="verifying || !trxId.trim()"
-              class="w-full py-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-medium text-sm tracking-wide shadow-xs transition-all active:scale-[0.99] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              type="button"
+              class="text-xs font-medium text-rose-600 hover:text-rose-700 transition-colors cursor-pointer"
+              @click="showQr = !showQr"
             >
-              <span
-                v-if="verifying"
-                class="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin"
-              />
-              <span>{{ verifying ? 'Verifying Payment...' : 'Verify & Confirm Payment' }}</span>
+              {{ showQr ? 'Hide QR' : 'Show QR' }}
             </button>
-          </form>
-        </template>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 bg-white border border-zinc-200 rounded-xl px-3.5 py-2.5">
+            <span class="font-mono font-semibold text-base sm:text-lg tracking-wider text-zinc-950">{{ activeWallet.phone_number }}</span>
+            <button
+              type="button"
+              class="px-3 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-medium transition-colors cursor-pointer"
+              @click="copyText('phone', activeWallet.phone_number)"
+            >
+              {{ copiedKey === 'phone' ? 'Copied ✓' : 'Copy' }}
+            </button>
+          </div>
+
+          <div v-if="showQr && qrDataUrl" class="bg-white border border-zinc-200/80 rounded-xl p-4 flex flex-col items-center gap-2">
+            <img :src="qrDataUrl" alt="Payment QR" class="w-40 h-40 object-contain">
+            <span class="text-[11px] font-mono text-zinc-500">Scan with {{ activeGateway.name }} App</span>
+          </div>
+
+          <!-- EN / বাংলা Instructions -->
+          <div class="pt-1 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-medium text-zinc-500">Instructions</span>
+              <div class="flex border border-zinc-200 rounded-lg overflow-hidden bg-white p-0.5 text-[10px] font-mono font-medium">
+                <button
+                  type="button"
+                  class="px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+                  :class="lang === 'en' ? 'bg-zinc-950 text-white' : 'text-zinc-600 hover:text-zinc-950'"
+                  @click="lang = 'en'"
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  class="px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+                  :class="lang === 'bn' ? 'bg-zinc-950 text-white' : 'text-zinc-600 hover:text-zinc-950'"
+                  @click="lang = 'bn'"
+                >
+                  বাংলা
+                </button>
+              </div>
+            </div>
+            <p class="text-xs text-zinc-600 leading-relaxed">
+              {{ lang === 'en' ? activeGateway.instruction_en : activeGateway.instruction_bn }}
+            </p>
+          </div>
+        </div>
+
+        <!-- Step 2: Submit TrxID -->
+        <form class="space-y-3" @submit.prevent="verifyTransaction">
+          <div class="flex items-center gap-2">
+            <span class="w-5 h-5 rounded-full bg-rose-600 text-white text-[11px] font-mono font-medium flex items-center justify-center">
+              2
+            </span>
+            <label for="trxInput" class="text-xs font-semibold text-zinc-900">
+              Enter {{ activeGateway.name }} {{ activeGateway.trx_label || 'TrxID' }} to Confirm
+            </label>
+          </div>
+
+          <input
+            id="trxInput"
+            v-model="trxId"
+            type="text"
+            required
+            autocomplete="off"
+            :placeholder="`e.g. Enter ${activeGateway.trx_label || 'TrxID'}`"
+            class="w-full rounded-xl border border-zinc-200 bg-white px-4 py-3 font-mono text-sm font-semibold uppercase tracking-widest text-zinc-950 placeholder:font-normal placeholder:tracking-normal placeholder:text-zinc-400 transition-colors focus:border-zinc-950 focus:outline-none focus:ring-2 focus:ring-zinc-950/10"
+          >
+
+          <div
+            v-if="verifyError"
+            class="rounded-xl border border-rose-200 bg-rose-50/80 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+          >
+            {{ verifyError }}
+          </div>
+
+          <button
+            type="submit"
+            :disabled="verifying || !trxId.trim()"
+            class="w-full py-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-medium text-sm tracking-wide shadow-xs transition-all active:scale-[0.99] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          >
+            <span
+              v-if="verifying"
+              class="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin"
+            />
+            <span>{{ verifying ? 'Verifying Payment...' : 'Verify & Confirm Payment' }}</span>
+          </button>
+        </form>
       </div>
 
-      <!-- Subtle Footer -->
+      <!-- Footer -->
       <div class="px-6 py-3.5 bg-zinc-50 border-t border-zinc-200/80 flex items-center justify-between text-[11px] text-zinc-500">
         <span class="flex items-center gap-1.5 font-medium text-zinc-600">
           <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8-7 9-3.5-1-7-4-7-9V7l7-4z" />
           </svg>
-          Secured by Probaho Pay
+          Secured by {{ data.settings?.brand_name || 'Probaho Pay' }}
         </span>
-        <span v-if="data.settings?.support_phone" class="font-mono">
-          {{ data.settings.support_phone }}
-        </span>
+        <span v-if="data.settings?.support_phone" class="font-mono">{{ data.settings.support_phone }}</span>
       </div>
     </div>
   </div>

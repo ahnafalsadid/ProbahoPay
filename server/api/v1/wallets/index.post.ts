@@ -4,10 +4,10 @@ import { serverSupabaseServiceRole } from '#supabase/server'
 import { requireMerchantId } from '~~/server/utils/auth'
 
 const schema = z.object({
-  provider: z.enum(['bkash', 'nagad']),
+  provider: z.string().trim().min(2).max(40).transform(v => v.toLowerCase()),
   account_type: z.enum(['personal', 'agent', 'merchant']),
   label: z.string().min(1).max(60),
-  phone_number: z.string().min(11).max(20),
+  phone_number: z.string().min(6).max(25),
   qr_payload: z.string().optional().nullable(),
   priority: z.coerce.number().int().min(1).default(1),
 })

@@ -1,12 +1,12 @@
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { serverSupabaseServiceRole } from '#supabase/server'
-import { authenticateSessionCreator } from '~~/server/utils/auth'
+import { authenticateSessionCreator } from '#server/utils/auth'
 
 const createSessionSchema = z.object({
   order_id: z.string().min(1).max(100),
   amount: z.coerce.number().positive(),
-  provider: z.enum(['bkash', 'nagad']).optional().nullable(),
+  provider: z.string().trim().min(2).max(40).optional().nullable(),
   customer_name: z.string().max(120).optional().nullable(),
   customer_phone: z.string().max(25).optional().nullable(),
   success_url: z.string().url().optional().nullable(),
@@ -38,25 +38,32 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 503, statusMessage: settings.maintenance_message })
   }
 
-  // Optional customizable fee calculation (defaults to 0%)
+  const normalizedProvider = body.provider ? body.provider.toLowerCase() : null
   let feeAmount = 0
-  if (settings.pass_fee_to_customer && body.provider) {
-    const pct = body.provider === 'bkash'
-      ? Number(settings.bkash_fee_percent || 0)
-      : Number(settings.nagad_fee_percent || 0)
-    feeAmount = Math.round((body.amount * (pct / 100)) * 100) / 100
-  }
-
-  const totalAmount = Math.round((body.amount + feeAmount) * 100) / 100
-
-  // Pick highest-priority active wallet if provider is pre-selected
   let walletId: string | null = null
-  if (body.provider) {
+
+  if (normalizedProvider) {
+    const { data: gw } = await supabase
+      .from('payment_gateways')
+      .select('slug, fee_percent, is_enabled')
+      .eq('merchant_id', merchantId)
+      .eq('slug', normalizedProvider)
+      .eq('is_enabled', true)
+      .maybeSingle()
+
+    if (!gw) {
+      throw createError({ statusCode: 400, statusMessage: `Gateway "${normalizedProvider}" is not enabled` })
+    }
+
+    if (settings.pass_fee_to_customer) {
+      feeAmount = Math.round((body.amount * (Number(gw.fee_percent || 0) / 100)) * 100) / 100
+    }
+
     const { data: wallet } = await supabase
       .from('wallets')
       .select('id')
       .eq('merchant_id', merchantId)
-      .eq('provider', body.provider)
+      .eq('provider', normalizedProvider)
       .eq('is_active', true)
       .order('priority', { ascending: true })
       .limit(1)
@@ -64,6 +71,7 @@ export default defineEventHandler(async (event) => {
     walletId = wallet?.id || null
   }
 
+  const totalAmount = Math.round((body.amount + feeAmount) * 100) / 100
   const expiryMins = Number(settings.session_expiry_minutes || 15)
   const expiresAt = new Date(Date.now() + expiryMins * 60 * 1000).toISOString()
 
@@ -77,13 +85,16 @@ export default defineEventHandler(async (event) => {
       base_amount: body.amount,
       fee_amount: feeAmount,
       amount: totalAmount,
-      provider: body.provider || null,
+      provider: normalizedProvider,
       customer_name: body.customer_name || null,
       customer_phone: body.customer_phone || null,
       success_url: body.success_url || null,
       cancel_url: body.cancel_url || null,
       callback_url: body.callback_url || null,
-      metadata: body.metadata || {},
+      metadata: {
+        ...(body.metadata || {}),
+        locked_provider: Boolean(normalizedProvider),
+      },
       expires_at: expiresAt,
     })
     .select()
@@ -94,7 +105,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const config = useRuntimeConfig()
-  const checkoutUrl = `${config.public.appUrl.replace(/\/$/, '')}/pay/${session.id}`
+  const baseUrl = config.public.appUrl.replace(/\/$/, '')
+  const checkoutUrl = normalizedProvider
+    ? `${baseUrl}/pay/${session.id}`
+    : `${baseUrl}/gateways/${session.id}`
 
   return {
     session,

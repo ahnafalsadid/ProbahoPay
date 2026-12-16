@@ -9,12 +9,13 @@ const mobileOpen = ref(false)
 
 const navItems = [
   { label: 'Overview', to: '/dashboard', code: '01' },
-  { label: 'Wallets & SMS App', to: '/dashboard/wallets', code: '02' },
-  { label: 'Payment Links', to: '/dashboard/links', code: '03' },
-  { label: 'Transactions & Logs', to: '/dashboard/transactions', code: '04' },
-  { label: 'SMS Simulator', to: '/dashboard/simulator', code: '05' },
-  { label: 'API & Webhooks', to: '/dashboard/developers', code: '06' },
-  { label: 'Backend Settings', to: '/dashboard/settings', code: '07' },
+  { label: 'Gateways & Icons', to: '/dashboard/gateways', code: '02' },
+  { label: 'Wallets & SMS App', to: '/dashboard/wallets', code: '03' },
+  { label: 'Payment Links', to: '/dashboard/links', code: '04' },
+  { label: 'Transactions & Logs', to: '/dashboard/transactions', code: '05' },
+  { label: 'SMS Simulator', to: '/dashboard/simulator', code: '06' },
+  { label: 'API & Webhooks', to: '/dashboard/developers', code: '07' },
+  { label: 'Settings', to: '/dashboard/settings', code: '08' },
 ]
 
 const currentNavItem = computed(() => {
